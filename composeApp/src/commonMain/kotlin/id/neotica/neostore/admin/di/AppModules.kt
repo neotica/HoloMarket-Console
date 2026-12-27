@@ -8,6 +8,7 @@ import id.neotica.neostore.admin.data.remote.AnalyticsRepositoryImpl
 import id.neotica.neostore.admin.data.remote.CategoriesRepositoryImpl
 import id.neotica.neostore.admin.data.remote.CollectionsRepositoryImpl
 import id.neotica.neostore.admin.data.remote.ContributorsRepositoryImpl
+import id.neotica.neostore.admin.data.remote.IpLocationRepositoryImpl
 import id.neotica.neostore.admin.data.remote.MetadataScraperImpl
 import id.neotica.neostore.admin.domain.CacheManager
 import id.neotica.neostore.admin.domain.remote.AnalyticsRepository
@@ -15,6 +16,7 @@ import id.neotica.neostore.admin.domain.remote.AuthRepository
 import id.neotica.neostore.admin.domain.remote.CategoriesRepository
 import id.neotica.neostore.admin.domain.remote.CollectionsRepository
 import id.neotica.neostore.admin.domain.remote.ContributorsRepository
+import id.neotica.neostore.admin.domain.remote.IpLocationRepository
 import id.neotica.neostore.admin.domain.remote.MetadataScraper
 import id.neotica.neostore.admin.ui.feature.upload.UploadViewModel
 import id.neotica.neostore.admin.ui.feature.auth.LoginViewModel
@@ -53,6 +55,7 @@ import org.koin.dsl.module
 val dataModules = module {
     singleOf(::FileRepositoryImpl).bind(FileRepository::class)
     singleOf(::AnalyticsRepositoryImpl).bind(AnalyticsRepository::class)
+    singleOf(::IpLocationRepositoryImpl).bind(IpLocationRepository::class)
     singleOf(::CategoriesRepositoryImpl).bind(CategoriesRepository::class)
     singleOf(::CollectionsRepositoryImpl).bind(CollectionsRepository::class)
     singleOf(::ContributorsRepositoryImpl).bind(ContributorsRepository::class)

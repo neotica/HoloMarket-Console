@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,25 +20,35 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import id.neotica.neostore.admin.domain.analytics.CountryStatsAggregator
 import id.neotica.neostore.admin.domain.model.analytics.AnalyticsEvent
+import id.neotica.neostore.admin.domain.model.analytics.CountryStat
 import id.neotica.neostore.admin.domain.model.analytics.CountsResponse
 import id.neotica.neostore.admin.domain.model.analytics.DailyCount
 import id.neotica.neostore.admin.domain.model.analytics.TrendingItem
+import id.neotica.neostore.admin.platform.copyToClipboard
 import id.neotica.neostore.admin.ui.components.DarkBackground
 import id.neotica.neostore.admin.ui.components.DarkPrimary
 import id.neotica.neostore.admin.ui.components.DarkPrimaryCard
 import id.neotica.neostore.admin.ui.components.DarkPrimaryTransparent40
 import id.neotica.neostore.admin.ui.components.NegativePrimary
 import id.neotica.neostore.admin.ui.components.TransparentText40
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -52,7 +63,10 @@ fun AnalyticsView(
         onBack = viewModel::backToDashboard,
         onLoadNextPage = viewModel::loadNextPage,
         onEventSelected = viewModel::selectEvent,
-        onBackFromEvent = viewModel::clearEventDetail
+        onBackFromEvent = viewModel::clearEventDetail,
+        onOpenLocations = viewModel::openLocations,
+        onCloseLocations = viewModel::closeLocations,
+        onRetryLocations = viewModel::retryLocations
     )
 }
 
@@ -64,7 +78,10 @@ private fun AnalyticsViewContent(
     onBack: () -> Unit,
     onLoadNextPage: () -> Unit,
     onEventSelected: (String) -> Unit,
-    onBackFromEvent: () -> Unit
+    onBackFromEvent: () -> Unit,
+    onOpenLocations: () -> Unit,
+    onCloseLocations: () -> Unit,
+    onRetryLocations: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -87,7 +104,9 @@ private fun AnalyticsViewContent(
             return@Column
         }
 
-        if (state.isShowingEventDetail) {
+        if (state.isShowingLocations) {
+            LocationsContent(state = state, onBack = onCloseLocations, onRetry = onRetryLocations)
+        } else if (state.isShowingEventDetail) {
             EventFullDetailContent(state = state, onBack = onBackFromEvent)
         } else if (state.isShowingDetail) {
             EventDetailContent(
@@ -97,13 +116,21 @@ private fun AnalyticsViewContent(
                 onEventSelected = onEventSelected
             )
         } else {
-            DashboardContent(state = state, onDateSelected = onDateSelected)
+            DashboardContent(
+                state = state,
+                onDateSelected = onDateSelected,
+                onOpenLocations = onOpenLocations
+            )
         }
     }
 }
 
 @Composable
-private fun DashboardContent(state: AnalyticsUiState, onDateSelected: (String) -> Unit) {
+private fun DashboardContent(
+    state: AnalyticsUiState,
+    onDateSelected: (String) -> Unit,
+    onOpenLocations: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -120,6 +147,10 @@ private fun DashboardContent(state: AnalyticsUiState, onDateSelected: (String) -
 
         item {
             TotalEventsCard(total = state.counts?.total ?: 0)
+        }
+
+        item {
+            UserLocationsButton(onClick = onOpenLocations)
         }
 
         item {
@@ -325,19 +356,44 @@ private fun EventFullDetailContent(state: AnalyticsUiState, onBack: () -> Unit) 
 
 @Composable
 private fun DetailRow(label: String, value: String) {
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1200)
+            copied = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(DarkPrimaryCard)
+            .clickable {
+                copyToClipboard(value)
+                copied = true
+            }
             .padding(12.dp)
     ) {
-        Text(
-            text = label,
-            color = TransparentText40,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = TransparentText40,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = if (copied) "Copied" else "Tap to copy",
+                color = if (copied) Color(0xFF4CAF50) else TransparentText40.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium
+            )
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
@@ -447,6 +503,317 @@ private fun TotalEventsCard(total: Int) {
             style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@Composable
+private fun UserLocationsButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(DarkPrimaryCard)
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "\uD83C\uDF0D  View User Locations \u2192",
+            color = DarkPrimary,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+private fun LocationsContent(
+    state: AnalyticsUiState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(DarkPrimaryCard)
+                .clickable { onBack() }
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "\u2190 Back to Dashboard",
+                color = DarkPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "User Locations",
+            color = DarkPrimary,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
+        Text(
+            text = "All-time events grouped by country, resolved from IP addresses",
+            color = TransparentText40,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+
+        if (state.isLoadingLocations) {
+            LocationsLoadingCard(state = state)
+            return@Column
+        }
+
+        if (state.locationsError != null) {
+            LocationsErrorCard(message = state.locationsError, onRetry = onRetry)
+            return@Column
+        }
+
+        if (state.countryStats.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(text = "No events found.", color = TransparentText40)
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { LocationsSummaryCard(state = state) }
+
+            val countryCount = state.countryStats.count {
+                it.code != CountryStatsAggregator.UNKNOWN_CODE && it.code != CountryStatsAggregator.LOCAL_CODE
+            }
+            val maxCount = state.countryStats.maxOfOrNull { it.eventCount }?.coerceAtLeast(1) ?: 1
+
+            items(state.countryStats, key = { it.code }) { stat ->
+                CountryStatCard(stat = stat, maxCount = maxCount)
+            }
+
+            item {
+                Text(
+                    text = "Location data via GeoJS from event IP addresses ($countryCount ${if (countryCount == 1) "country" else "countries"}).",
+                    color = TransparentText40,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun LocationsLoadingCard(state: AnalyticsUiState) {
+    val resolving = state.locationsIpsTotal > 0
+    val label = when {
+        resolving -> "Resolving IP locations\u2026 ${state.locationsIpsResolved}/${state.locationsIpsTotal}"
+        state.locationsEventsTotal > 0 -> "Fetching events\u2026 ${state.locationsEventsLoaded}/${state.locationsEventsTotal}"
+        else -> "Fetching events\u2026"
+    }
+    val progress = when {
+        resolving -> state.locationsIpsResolved.toFloat() / state.locationsIpsTotal
+        state.locationsEventsTotal > 0 -> state.locationsEventsLoaded.toFloat() / state.locationsEventsTotal
+        else -> null
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(DarkPrimaryCard)
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = label, color = Color.White, fontWeight = FontWeight.Medium)
+        if (progress != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(DarkBackground)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction = progress.coerceIn(0f, 1f))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(DarkPrimary)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocationsErrorCard(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(DarkPrimaryCard)
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = message, color = NegativePrimary)
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Retry",
+            color = DarkPrimary,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(DarkBackground)
+                .clickable { onRetry() }
+                .padding(horizontal = 24.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun LocationsSummaryCard(state: AnalyticsUiState) {
+    val countryCount = state.countryStats.count {
+        it.code != CountryStatsAggregator.UNKNOWN_CODE && it.code != CountryStatsAggregator.LOCAL_CODE
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DarkPrimaryTransparent40)
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            StatBlock(label = "Total Events", value = state.locationsTotalEvents.toString())
+            StatBlock(label = "Unique IPs", value = state.locationsUniqueIps.toString())
+            StatBlock(label = "Countries", value = countryCount.toString())
+        }
+        if (state.locationsUnknownEvents > 0 || state.locationsLocalEvents > 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = buildString {
+                    if (state.locationsUnknownEvents > 0) append("Unknown: ${state.locationsUnknownEvents} events")
+                    if (state.locationsUnknownEvents > 0 && state.locationsLocalEvents > 0) append("  \u00B7  ")
+                    if (state.locationsLocalEvents > 0) append("Local / Private: ${state.locationsLocalEvents} events")
+                },
+                color = TransparentText40,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatBlock(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            color = DarkPrimary,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = label,
+            color = TransparentText40,
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+@Composable
+private fun CountryStatCard(stat: CountryStat, maxCount: Int) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(DarkPrimaryCard)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = countryFlagEmoji(stat.code),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = stat.name,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "${stat.uniqueIps} unique IP${if (stat.uniqueIps == 1) "" else "s"}",
+                        color = TransparentText40,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            Text(
+                text = "${stat.eventCount} \u00B7 ${formatShare(stat.share)}",
+                color = DarkPrimary,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(DarkBackground)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction = (stat.eventCount.toFloat() / maxCount).coerceIn(0f, 1f))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(DarkPrimary)
+            )
+        }
+    }
+}
+
+private fun formatShare(share: Float): String {
+    val tenths = (share * 1000f).roundToInt()
+    return "${tenths / 10}.${tenths % 10}%"
+}
+
+private fun countryFlagEmoji(code: String): String {
+    val upper = code.uppercase()
+    if (upper.length == 2 && upper.all { it in 'A'..'Z' }) {
+        val builder = StringBuilder()
+        upper.forEach { char ->
+            builder.append(0xD83C.toChar())
+            builder.append((0xDDE6 + (char - 'A')).toChar())
+        }
+        return builder.toString()
+    }
+    return when (code) {
+        CountryStatsAggregator.LOCAL_CODE -> "\uD83C\uDFE0"
+        CountryStatsAggregator.UNKNOWN_CODE -> "\uD83C\uDF10"
+        else -> "\uD83C\uDF10"
     }
 }
 
@@ -565,7 +932,10 @@ private fun AnalyticsViewSuccessPreview() {
             onBack = {},
             onLoadNextPage = {},
             onEventSelected = {},
-            onBackFromEvent = {}
+            onBackFromEvent = {},
+            onOpenLocations = {},
+            onCloseLocations = {},
+            onRetryLocations = {}
         )
     }
 }
@@ -581,7 +951,10 @@ private fun AnalyticsViewLoadingPreview() {
             onBack = {},
             onLoadNextPage = {},
             onEventSelected = {},
-            onBackFromEvent = {}
+            onBackFromEvent = {},
+            onOpenLocations = {},
+            onCloseLocations = {},
+            onRetryLocations = {}
         )
     }
 }
@@ -601,7 +974,10 @@ private fun AnalyticsViewAccessDeniedPreview() {
             onBack = {},
             onLoadNextPage = {},
             onEventSelected = {},
-            onBackFromEvent = {}
+            onBackFromEvent = {},
+            onOpenLocations = {},
+            onCloseLocations = {},
+            onRetryLocations = {}
         )
     }
 }
@@ -627,7 +1003,10 @@ private fun AnalyticsViewDetailPreview() {
             onBack = {},
             onLoadNextPage = {},
             onEventSelected = {},
-            onBackFromEvent = {}
+            onBackFromEvent = {},
+            onOpenLocations = {},
+            onCloseLocations = {},
+            onRetryLocations = {}
         )
     }
 }
@@ -657,7 +1036,44 @@ private fun AnalyticsViewEventDetailPreview() {
             onBack = {},
             onLoadNextPage = {},
             onEventSelected = {},
-            onBackFromEvent = {}
+            onBackFromEvent = {},
+            onOpenLocations = {},
+            onCloseLocations = {},
+            onRetryLocations = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun AnalyticsViewLocationsPreview() {
+    MaterialTheme {
+        AnalyticsViewContent(
+            state = AnalyticsUiState(
+                isLoading = false,
+                accessGranted = true,
+                isShowingLocations = true,
+                locationsTotalEvents = 142,
+                locationsUniqueIps = 87,
+                locationsUnknownEvents = 5,
+                locationsLocalEvents = 3,
+                countryStats = listOf(
+                    CountryStat("US", "United States", 70, 32, 0.493f),
+                    CountryStat("ID", "Indonesia", 48, 27, 0.338f),
+                    CountryStat("SG", "Singapore", 16, 8, 0.113f),
+                    CountryStat("UNKNOWN", "Unknown", 5, 4, 0.035f),
+                    CountryStat("LOCAL", "Local / Private", 3, 2, 0.021f)
+                )
+            ),
+            onRefresh = {},
+            onDateSelected = {},
+            onBack = {},
+            onLoadNextPage = {},
+            onEventSelected = {},
+            onBackFromEvent = {},
+            onOpenLocations = {},
+            onCloseLocations = {},
+            onRetryLocations = {}
         )
     }
 }

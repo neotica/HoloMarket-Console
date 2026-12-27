@@ -1,25 +1,37 @@
 package id.neotica.neostore.admin.ui.feature.analytics
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import id.neotica.neostore.admin.domain.analytics.CountryStatsAggregator
+import id.neotica.neostore.admin.domain.analytics.isLocalOrPrivateIp
+import id.neotica.neostore.admin.domain.analytics.isValidIp
+import id.neotica.neostore.admin.domain.model.analytics.AnalyticsEvent
+import id.neotica.neostore.admin.domain.model.analytics.IpCountry
 import id.neotica.neostore.admin.domain.remote.AnalyticsRepository
+import id.neotica.neostore.admin.domain.remote.IpLocationRepository
 import id.neotica.neostore.admin.utils.Constants.BASE_URL
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.withContext
 
 class AnalyticsViewModel(
     private val analyticsRepository: AnalyticsRepository,
+    private val ipLocationRepository: IpLocationRepository,
     private val httpClient: HttpClient
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalyticsUiState())
     val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
+
+    private var locationsJob: Job? = null
 
     init {
         verifyAndLoad()
@@ -54,6 +66,149 @@ class AnalyticsViewModel(
 
     fun clearEventDetail() {
         _uiState.update { it.copy(selectedEvent = null, isLoadingEventDetail = false, eventDetailError = null) }
+    }
+
+    fun openLocations() {
+        _uiState.update {
+            it.copy(
+                isShowingLocations = true,
+                selectedDate = null,
+                events = emptyList(),
+                isLoadingEvents = false,
+                errorEvents = null,
+                selectedEvent = null,
+                isLoadingEventDetail = false,
+                eventDetailError = null
+            )
+        }
+        loadLocations()
+    }
+
+    fun closeLocations() {
+        locationsJob?.cancel()
+        locationsJob = null
+        _uiState.update {
+            it.copy(
+                isShowingLocations = false,
+                isLoadingLocations = false,
+                locationsError = null,
+                locationsEventsLoaded = 0,
+                locationsEventsTotal = 0,
+                locationsIpsResolved = 0,
+                locationsIpsTotal = 0,
+                locationsTotalEvents = 0,
+                locationsUnknownEvents = 0,
+                locationsLocalEvents = 0,
+                locationsUniqueIps = 0,
+                countryStats = emptyList()
+            )
+        }
+    }
+
+    fun retryLocations() {
+        if (_uiState.value.isShowingLocations) loadLocations()
+    }
+
+    private fun loadLocations() {
+        locationsJob?.cancel()
+        locationsJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoadingLocations = true,
+                    locationsError = null,
+                    locationsEventsLoaded = 0,
+                    locationsEventsTotal = 0,
+                    locationsIpsResolved = 0,
+                    locationsIpsTotal = 0,
+                    locationsTotalEvents = 0,
+                    locationsUnknownEvents = 0,
+                    locationsLocalEvents = 0,
+                    locationsUniqueIps = 0,
+                    countryStats = emptyList()
+                )
+            }
+
+            val allEvents = mutableListOf<AnalyticsEvent>()
+            var page = 1
+            var totalPages = 1
+            while (page <= totalPages) {
+                val result = analyticsRepository.getEvents(page = page, limit = EVENTS_PAGE_LIMIT)
+                if (result.isFailure) {
+                    val error = result.exceptionOrNull()
+                    _uiState.update {
+                        it.copy(
+                            isLoadingLocations = false,
+                            locationsError = error?.message ?: "Failed to load events."
+                        )
+                    }
+                    return@launch
+                }
+                val response = result.getOrThrow()
+                allEvents += response.data
+                totalPages = response.total_pages
+                _uiState.update {
+                    it.copy(
+                        locationsEventsLoaded = allEvents.size,
+                        locationsEventsTotal = response.total_items
+                    )
+                }
+                if (response.data.isEmpty()) break
+                page += 1
+            }
+
+            val targetIps = allEvents
+                .mapNotNull { event -> event.ipAddress?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } }
+                .distinct()
+            val publicIps = targetIps.filter { isValidIp(it) && !isLocalOrPrivateIp(it) }
+
+            _uiState.update {
+                it.copy(
+                    locationsTotalEvents = allEvents.size,
+                    locationsUniqueIps = targetIps.size,
+                    locationsIpsTotal = publicIps.size,
+                    locationsIpsResolved = 0
+                )
+            }
+
+            val resolvedResult = if (publicIps.isEmpty()) {
+                Result.success(emptyMap<String, IpCountry>())
+            } else {
+                ipLocationRepository.resolve(publicIps) { resolved, total ->
+                    _uiState.update { state ->
+                        state.copy(locationsIpsResolved = resolved, locationsIpsTotal = total)
+                    }
+                }
+            }
+            if (resolvedResult.isFailure) {
+                val error = resolvedResult.exceptionOrNull()
+                _uiState.update {
+                    it.copy(
+                        isLoadingLocations = false,
+                        locationsError = error?.message ?: "Failed to resolve IP locations."
+                    )
+                }
+                return@launch
+            }
+
+            val resolvedIps = resolvedResult.getOrDefault(emptyMap())
+            val stats = withContext(Dispatchers.Default) {
+                CountryStatsAggregator.build(allEvents, resolvedIps)
+            }
+            val unknownEvents = stats.firstOrNull { it.code == CountryStatsAggregator.UNKNOWN_CODE }?.eventCount ?: 0
+            val localEvents = stats.firstOrNull { it.code == CountryStatsAggregator.LOCAL_CODE }?.eventCount ?: 0
+
+            _uiState.update {
+                it.copy(
+                    isLoadingLocations = false,
+                    locationsError = null,
+                    countryStats = stats,
+                    locationsTotalEvents = allEvents.size,
+                    locationsUnknownEvents = unknownEvents,
+                    locationsLocalEvents = localEvents,
+                    locationsUniqueIps = targetIps.size
+                )
+            }
+        }
     }
 
     fun loadNextPage() {
@@ -131,5 +286,9 @@ class AnalyticsViewModel(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val EVENTS_PAGE_LIMIT = 100
     }
 }
