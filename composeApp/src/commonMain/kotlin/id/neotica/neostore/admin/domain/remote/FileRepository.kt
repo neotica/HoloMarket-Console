@@ -38,6 +38,8 @@ interface FileRepository {
     suspend fun listApps(): Result<List<AppDetailResponse>>
     suspend fun resetGithubTag(packageName: String): Result<String>
     suspend fun deleteVersion(packageName: String, versionId: String): Result<String>
+    suspend fun updateVersionChangelog(packageName: String, versionId: String, changelog: String): Result<AppVersionResponse>
+    suspend fun fetchRemoteBytes(url: String): Result<ByteArray>
     suspend fun unregisterApp(packageName: String): Result<String>
     suspend fun uploadScreenshots(packageName: String, files: List<PlatformFile>): Result<List<String>>
     suspend fun deleteScreenshot(packageName: String, fileUrl: String): Result<List<String>>

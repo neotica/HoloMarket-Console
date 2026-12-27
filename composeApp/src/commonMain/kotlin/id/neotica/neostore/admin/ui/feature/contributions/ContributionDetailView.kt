@@ -32,10 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import id.neotica.neostore.admin.domain.model.contributor.ContributionStatus
 import id.neotica.neostore.admin.domain.model.contributor.ContributorRole
+import id.neotica.neostore.admin.domain.model.contributor.PendingContribution
+import id.neotica.neostore.admin.domain.model.response.AppDetailResponse
 import id.neotica.neostore.admin.platform.rememberPlatformImagesPicker
 import id.neotica.neostore.admin.ui.components.ButtonBasic
 import id.neotica.neostore.admin.ui.components.DarkBackground
@@ -105,12 +108,29 @@ fun ContributionDetailView(
                 }
 
                 if (item != null) {
-                    Row(
+                    val target = uiState.targetApp
+                    val canMigrate = role == ContributorRole.OWNER && target != null
+
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatusBadge(item.status)
                         ButtonBasic("Download APK", viewModel::download)
+                        if (canMigrate) {
+                            ButtonBasic(
+                                if (uiState.migratingField == "all") "Migrating..." else "Migrate All",
+                                viewModel::migrateAll,
+                            )
+                        }
+                    }
+
+                    if (role == ContributorRole.OWNER && uiState.targetAppMissing) {
+                        Text(
+                            text = "Target package not found in the listing — approve first or check the package name.",
+                            color = Color(0xFFFFB300),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
 
                     NeoCardSolid(modifier = Modifier.fillMaxWidth()) {
@@ -120,22 +140,109 @@ fun ContributionDetailView(
                         ) {
                             DetailRow("Package", item.packageName)
                             DetailRow("Version", "${item.versionName} (code ${item.versionCode})")
-                            DetailRow("Developer", item.developer)
-                            DetailRow("Category", item.category)
-                            if (item.categories.isNotEmpty()) DetailRow("Categories", item.categories.joinToString(", "))
-                            if (item.description.isNotBlank()) DetailRow("Description", item.description)
-                            if (item.changelog.isNotBlank()) DetailRow("Changelog", item.changelog)
+
+                            if (canMigrate && target != null) {
+                                MigrateRow(
+                                    label = "Title",
+                                    field = "title",
+                                    contributionValue = item.title,
+                                    currentValue = target.title,
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateTitle,
+                                )
+                                MigrateRow(
+                                    label = "Developer",
+                                    field = "developer",
+                                    contributionValue = item.developer,
+                                    currentValue = target.developer ?: "",
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateDeveloper,
+                                )
+                                MigrateRow(
+                                    label = "Category",
+                                    field = "category",
+                                    contributionValue = item.category,
+                                    currentValue = target.category,
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateCategory,
+                                )
+                                MigrateRow(
+                                    label = "Categories",
+                                    field = "categories",
+                                    contributionValue = item.categories.joinToString(", "),
+                                    currentValue = target.categories.joinToString(", "),
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateCategories,
+                                )
+                                MigrateRow(
+                                    label = "Description",
+                                    field = "description",
+                                    contributionValue = item.description,
+                                    currentValue = target.description ?: "",
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateDescription,
+                                )
+                                MigrateRow(
+                                    label = "Changelog",
+                                    field = "changelog",
+                                    contributionValue = item.changelog,
+                                    currentValue = matchingVersionChangelog(item, target),
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateChangelog,
+                                )
+                                MigrateRow(
+                                    label = "Icon",
+                                    field = "icon",
+                                    contributionValue = item.iconUrl,
+                                    currentValue = target.iconUrl ?: "",
+                                    isMigrating = uiState.isMigrating,
+                                    migratingField = uiState.migratingField,
+                                    onMigrate = viewModel::migrateIcon,
+                                )
+                            } else {
+                                DetailRow("Developer", item.developer)
+                                DetailRow("Category", item.category)
+                                if (item.categories.isNotEmpty()) DetailRow("Categories", item.categories.joinToString(", "))
+                                if (item.description.isNotBlank()) DetailRow("Description", item.description)
+                                if (item.changelog.isNotBlank()) DetailRow("Changelog", item.changelog)
+                            }
+
                             DetailRow("Submitted by", item.submittedBy)
                             if (item.declineReason.isNotBlank()) DetailRow("Decline reason", item.declineReason)
                         }
                     }
 
-                    Text(
-                        text = "Screenshots (${item.screenshots.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkPrimary,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Screenshots (${item.screenshots.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (canMigrate) {
+                            ButtonBasic(
+                                if (uiState.migratingField == "screenshots") "Migrating..." else "Migrate Screenshots",
+                                viewModel::migrateScreenshots,
+                            )
+                        }
+                    }
+
+                    if (canMigrate && target != null) {
+                        Text(
+                            text = "Current app: ${target.screenshots.size} screenshot(s)",
+                            color = TransparentText40,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
 
                     if (item.status == ContributionStatus.PENDING) {
                         Box(
@@ -244,6 +351,68 @@ private fun DetailRow(label: String, value: String) {
         )
         Text(text = value, color = Color.White, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable
+private fun MigrateRow(
+    label: String,
+    field: String,
+    contributionValue: String,
+    currentValue: String,
+    isMigrating: Boolean,
+    migratingField: String?,
+    onMigrate: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "$label:",
+                color = PurpleGrey40,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.width(96.dp),
+            )
+            Text(
+                text = contributionValue.ifBlank { "\u2014" },
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(DarkPrimaryTransparent40)
+                    .clickable(enabled = !isMigrating && contributionValue.isNotBlank()) { onMigrate() }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (migratingField == field) "Migrating..." else "Migrate",
+                    color = if (!isMigrating && contributionValue.isNotBlank()) DarkPrimary else DarkPrimary.copy(alpha = 0.4f),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        Text(
+            text = "Current app: ${currentValue.ifBlank { "(empty)" }}",
+            color = TransparentText40,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 104.dp),
+        )
+    }
+}
+
+private fun matchingVersionChangelog(item: PendingContribution, target: AppDetailResponse): String {
+    val version = target.versions.firstOrNull { it.versionCode == item.versionCode }
+        ?: target.versions.firstOrNull { it.versionName == item.versionName }
+    return version?.changelog ?: ""
 }
 
 @Composable

@@ -56,6 +56,7 @@ fun ContributionsView(
     ContributionsViewContent(
         uiState = uiState,
         onFilterChange = viewModel::setFilter,
+        onToggleHideApproved = viewModel::toggleHideApproved,
         onNavigateToDetail = onNavigateToDetail,
     )
 }
@@ -64,13 +65,15 @@ fun ContributionsView(
 private fun ContributionsViewContent(
     uiState: ContributionsUiState,
     onFilterChange: (ContributionStatus?) -> Unit,
+    onToggleHideApproved: () -> Unit,
     onNavigateToDetail: (String) -> Unit,
 ) {
-    val visible = if (uiState.onlyMine) {
+    val base = if (uiState.onlyMine) {
         uiState.contributions.filter { it.submittedBy == uiState.myUserId }
     } else {
         uiState.contributions
     }
+    val visible = if (uiState.hideApproved) base.filter { it.status != ContributionStatus.APPROVED } else base
 
     BoxWithConstraints(
         modifier = Modifier
@@ -101,6 +104,7 @@ private fun ContributionsViewContent(
                 FilterChip("Declined", uiState.statusFilter == ContributionStatus.DECLINED) {
                     onFilterChange(ContributionStatus.DECLINED)
                 }
+                FilterChip("Hide approved", uiState.hideApproved) { onToggleHideApproved() }
             }
 
             if (uiState.isLoading) {

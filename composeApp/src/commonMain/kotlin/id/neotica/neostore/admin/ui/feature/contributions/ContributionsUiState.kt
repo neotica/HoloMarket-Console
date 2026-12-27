@@ -9,5 +9,6 @@ data class ContributionsUiState(
     val statusFilter: ContributionStatus? = null,
     val myUserId: String = "",
     val onlyMine: Boolean = false,
+    val hideApproved: Boolean = false,
     val statusMessage: String = ""
 )

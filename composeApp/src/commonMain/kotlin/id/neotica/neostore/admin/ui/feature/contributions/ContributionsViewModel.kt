@@ -24,6 +24,8 @@ class ContributionsViewModel(
         load()
     }
 
+    fun toggleHideApproved() = _uiState.update { it.copy(hideApproved = !it.hideApproved) }
+
     fun load() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, statusMessage = "") }

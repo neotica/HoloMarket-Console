@@ -7,6 +7,7 @@ import id.neotica.neostore.admin.domain.model.DeleteScreenshotRequest
 import id.neotica.neostore.admin.domain.model.ReorderScreenshotsRequest
 import id.neotica.neostore.admin.domain.model.RegisterAppRequest
 import id.neotica.neostore.admin.domain.model.UpdateAppRequest
+import id.neotica.neostore.admin.domain.model.UpdateVersionChangelogRequest
 import id.neotica.neostore.admin.domain.model.response.AppDetailResponse
 import id.neotica.neostore.admin.domain.model.response.AppFeedItemResponse
 import id.neotica.neostore.admin.domain.model.response.PaginationResponse
@@ -27,6 +28,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -381,6 +383,36 @@ class FileRepositoryImpl(
             Result.success(response.body<ScreenshotsResponse>().screenshots)
         } else {
             Result.failure(Exception("Failed to reorder screenshots: ${response.status}"))
+        }
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    override suspend fun updateVersionChangelog(
+        packageName: String,
+        versionId: String,
+        changelog: String
+    ): Result<AppVersionResponse> = try {
+        val url = "$BASE_URL/neostore/admin/apps/$packageName/versions/$versionId"
+        val response = httpClient.put(url) {
+            contentType(ContentType.Application.Json)
+            setBody(UpdateVersionChangelogRequest(changelog = changelog))
+        }
+        if (response.status.isSuccess()) {
+            Result.success(response.body())
+        } else {
+            Result.failure(Exception("Failed to update changelog: ${response.status}"))
+        }
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    override suspend fun fetchRemoteBytes(url: String): Result<ByteArray> = try {
+        val response = httpClient.get(url)
+        if (response.status.isSuccess()) {
+            Result.success(response.readRawBytes())
+        } else {
+            Result.failure(Exception("Failed to fetch bytes: ${response.status}"))
         }
     } catch (e: Exception) {
         Result.failure(e)
