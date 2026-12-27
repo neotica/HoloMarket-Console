@@ -3,8 +3,8 @@ package id.neotica.neostore.admin.ui.feature.analytics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.neotica.neostore.admin.domain.analytics.CountryStatsAggregator
+import id.neotica.neostore.admin.domain.analytics.extractPrimaryIp
 import id.neotica.neostore.admin.domain.analytics.isLocalOrPrivateIp
-import id.neotica.neostore.admin.domain.analytics.isValidIp
 import id.neotica.neostore.admin.domain.model.analytics.AnalyticsEvent
 import id.neotica.neostore.admin.domain.model.analytics.IpCountry
 import id.neotica.neostore.admin.domain.remote.AnalyticsRepository
@@ -157,9 +157,9 @@ class AnalyticsViewModel(
             }
 
             val targetIps = allEvents
-                .mapNotNull { event -> event.ipAddress?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } }
+                .mapNotNull { event -> extractPrimaryIp(event.ipAddress) }
                 .distinct()
-            val publicIps = targetIps.filter { isValidIp(it) && !isLocalOrPrivateIp(it) }
+            val publicIps = targetIps.filter { !isLocalOrPrivateIp(it) }
 
             _uiState.update {
                 it.copy(

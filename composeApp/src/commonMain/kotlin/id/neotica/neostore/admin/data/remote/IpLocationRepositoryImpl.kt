@@ -1,8 +1,8 @@
 package id.neotica.neostore.admin.data.remote
 
 import id.neotica.neostore.admin.data.ktorClient
+import id.neotica.neostore.admin.domain.analytics.extractPrimaryIp
 import id.neotica.neostore.admin.domain.analytics.isLocalOrPrivateIp
-import id.neotica.neostore.admin.domain.analytics.isValidIp
 import id.neotica.neostore.admin.domain.model.analytics.IpCountry
 import id.neotica.neostore.admin.domain.remote.IpLocationRepository
 import io.ktor.client.request.get
@@ -54,8 +54,8 @@ class IpLocationRepositoryImpl : IpLocationRepository {
         ips: List<String>,
         onProgress: (resolved: Int, total: Int) -> Unit
     ): Result<Map<String, IpCountry>> = try {
-        val targets = ips.map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() && isValidIp(it) && !isLocalOrPrivateIp(it) }
+        val targets = ips.mapNotNull { extractPrimaryIp(it) }
+            .filter { !isLocalOrPrivateIp(it) }
             .distinct()
 
         val pending = targets.filter { !cache.containsKey(it) }
@@ -120,6 +120,6 @@ class IpLocationRepositoryImpl : IpLocationRepository {
     private companion object {
         const val GEOJS_URL = "https://get.geojs.io/v1/ip/country.json"
         const val CHUNK_SIZE = 50
-        const val USER_AGENT = "HoloMarketConsole/2.5.2"
+        const val USER_AGENT = "HoloMarketConsole"
     }
 }

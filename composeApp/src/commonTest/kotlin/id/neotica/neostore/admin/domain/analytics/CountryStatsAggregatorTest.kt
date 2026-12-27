@@ -89,4 +89,23 @@ class CountryStatsAggregatorTest {
     fun returnsEmptyListForNoEvents() {
         assertTrue(CountryStatsAggregator.build(emptyList(), emptyMap()).isEmpty())
     }
+
+    @Test
+    fun resolvesForwardedIpLists() {
+        val stats = CountryStatsAggregator.build(
+            events = listOf(
+                event("1", "77.222.99.183, 127.0.0.1"),
+                event("2", "127.0.0.1, 77.222.99.183"),
+                event("3", "10.0.0.1, 127.0.0.1")
+            ),
+            resolvedIps = mapOf("77.222.99.183" to IpCountry("RU", "Russia"))
+        )
+
+        assertEquals("RU", stats.first().code)
+        assertEquals(2, stats.first().eventCount)
+        assertEquals(1, stats.first().uniqueIps)
+        val local = stats.first { it.code == CountryStatsAggregator.LOCAL_CODE }
+        assertEquals(1, local.eventCount)
+        assertEquals(1, local.uniqueIps)
+    }
 }

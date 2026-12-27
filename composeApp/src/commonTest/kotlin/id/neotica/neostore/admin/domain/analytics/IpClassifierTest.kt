@@ -1,7 +1,9 @@
 package id.neotica.neostore.admin.domain.analytics
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class IpClassifierTest {
@@ -56,5 +58,26 @@ class IpClassifierTest {
         assertFalse(isValidIp("1.2.3"))
         assertFalse(isValidIp("not-an-ip"))
         assertFalse(isValidIp(""))
+    }
+
+    @Test
+    fun extractsPrimaryIpFromForwardedList() {
+        assertEquals("77.222.99.183", extractPrimaryIp("77.222.99.183, 127.0.0.1"))
+        assertEquals("77.222.99.183", extractPrimaryIp("127.0.0.1, 77.222.99.183"))
+        assertEquals("77.222.99.183", extractPrimaryIp("127.0.0.1, 10.0.0.1, 77.222.99.183, 127.0.0.1"))
+        assertEquals("8.8.8.8", extractPrimaryIp("unknown, 8.8.8.8"))
+        assertEquals("2001:4860:4860::8888", extractPrimaryIp("2001:4860:4860::8888, 10.0.0.1"))
+    }
+
+    @Test
+    fun extractsSingleAndLocalOnlyIps() {
+        assertEquals("8.8.8.8", extractPrimaryIp(" 8.8.8.8 "))
+        assertEquals("8.8.8.8", extractPrimaryIp("\"8.8.8.8\""))
+        assertEquals("127.0.0.1", extractPrimaryIp("127.0.0.1"))
+        assertEquals("127.0.0.1", extractPrimaryIp("127.0.0.1, 10.0.0.1"))
+        assertNull(extractPrimaryIp(""))
+        assertNull(extractPrimaryIp("unknown"))
+        assertNull(extractPrimaryIp("not-an-ip, 999.1.1.1"))
+        assertNull(extractPrimaryIp(null))
     }
 }

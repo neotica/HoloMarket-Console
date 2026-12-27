@@ -22,7 +22,7 @@ object CountryStatsAggregator {
         val names = mutableMapOf<String, String>()
 
         for (event in events) {
-            val ip = event.ipAddress?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            val ip = extractPrimaryIp(event.ipAddress)
             val bucket = when {
                 ip == null -> UNKNOWN_CODE
                 isLocalOrPrivateIp(ip) -> LOCAL_CODE

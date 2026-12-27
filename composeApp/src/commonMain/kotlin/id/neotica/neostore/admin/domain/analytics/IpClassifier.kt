@@ -12,6 +12,17 @@ fun isValidIp(rawIp: String): Boolean {
     return if (ip.contains(':')) isValidIpv6(ip) else parseIpv4(ip) != null
 }
 
+fun extractPrimaryIp(rawIp: String?): String? {
+    if (rawIp.isNullOrBlank()) return null
+    val tokens = rawIp.split(IP_SPLIT_REGEX)
+        .map { normalizeIp(it.trim().trim('"').trim('\'')) }
+        .filter { it.isNotEmpty() && isValidIp(it) }
+    if (tokens.isEmpty()) return null
+    return tokens.firstOrNull { !isLocalOrPrivateIp(it) } ?: tokens.first()
+}
+
+private val IP_SPLIT_REGEX = Regex("[,;\\s]+")
+
 private fun normalizeIp(rawIp: String): String =
     rawIp.trim()
         .removeSurrounding("[", "]")
