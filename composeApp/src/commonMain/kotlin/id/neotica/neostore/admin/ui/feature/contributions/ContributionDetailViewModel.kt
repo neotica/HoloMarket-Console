@@ -35,7 +35,6 @@ class ContributionDetailViewModel(
             repo.getContribution(id)
                 .onSuccess { item ->
                     _uiState.update { it.copy(isLoading = false, contribution = item) }
-                    loadTargetApp(item.packageName)
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(isLoading = false, statusMessage = "Failed to load: ${error.message}") }
@@ -43,15 +42,27 @@ class ContributionDetailViewModel(
         }
     }
 
-    private fun loadTargetApp(packageName: String) {
-        if (packageName.isBlank()) return
+    fun reload() {
+        val hadTarget = _uiState.value.targetApp != null
+        load(contributionId)
+        if (hadTarget) loadTargetApp()
+    }
+
+    fun loadTargetApp() {
+        val packageName = _uiState.value.contribution?.packageName ?: return
+        if (packageName.isBlank() || _uiState.value.isLoadingTarget) return
         viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingTarget = true) }
             fileRepo.getAppDetail(packageName)
                 .onSuccess { app ->
-                    _uiState.update { it.copy(targetApp = app, targetAppMissing = false) }
+                    _uiState.update {
+                        it.copy(isLoadingTarget = false, targetApp = app, targetAppMissing = false)
+                    }
                 }
                 .onFailure {
-                    _uiState.update { it.copy(targetApp = null, targetAppMissing = true) }
+                    _uiState.update {
+                        it.copy(isLoadingTarget = false, targetApp = null, targetAppMissing = true)
+                    }
                 }
         }
     }
@@ -146,17 +157,57 @@ class ContributionDetailViewModel(
         }
     }
 
+    fun downloadAllScreenshots() {
+        val item = _uiState.value.contribution ?: return
+        if (item.screenshots.isEmpty() || _uiState.value.isDownloadingScreenshots) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingScreenshots = true,
+                    statusMessage = "Downloading ${item.screenshots.size} screenshot(s)...",
+                )
+            }
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    item.screenshots.forEachIndexed { index, url ->
+                        val bytes = fileRepo.fetchRemoteBytes(resolveBucketUrl(url)).getOrThrow()
+                        exportIconToDownloads(bytes, "${item.packageName}-screenshot-${index + 1}.${extensionOf(url)}")
+                    }
+                }
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            result.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingScreenshots = false,
+                        statusMessage = "Saved ${item.screenshots.size} screenshot(s) to Downloads.",
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(isDownloadingScreenshots = false, statusMessage = "Screenshot download failed: ${error.message}")
+                }
+            }
+        }
+    }
+
     fun migrateTitle() {
         val item = _uiState.value.contribution ?: return
         if (item.title.isBlank()) return noValue("title")
-        migrateField("title") { c, t -> fileRepo.updateApp(c.packageName, baseRequest(t).copy(title = c.title)) }
+        migrateField("title") { c, t ->
+            fileRepo.updateApp(c.packageName, baseRequest(t).copy(title = c.title)).getOrThrow()
+            t.copy(title = c.title)
+        }
     }
 
     fun migrateDescription() {
         val item = _uiState.value.contribution ?: return
         if (item.description.isBlank()) return noValue("description")
         migrateField("description") { c, t ->
-            fileRepo.updateApp(c.packageName, baseRequest(t).copy(description = c.description))
+            fileRepo.updateApp(c.packageName, baseRequest(t).copy(description = c.description)).getOrThrow()
+            t.copy(description = c.description)
         }
     }
 
@@ -164,7 +215,8 @@ class ContributionDetailViewModel(
         val item = _uiState.value.contribution ?: return
         if (item.developer.isBlank()) return noValue("developer")
         migrateField("developer") { c, t ->
-            fileRepo.updateApp(c.packageName, baseRequest(t).copy(developer = c.developer))
+            fileRepo.updateApp(c.packageName, baseRequest(t).copy(developer = c.developer)).getOrThrow()
+            t.copy(developer = c.developer)
         }
     }
 
@@ -172,7 +224,8 @@ class ContributionDetailViewModel(
         val item = _uiState.value.contribution ?: return
         if (item.category.isBlank()) return noValue("category")
         migrateField("category") { c, t ->
-            fileRepo.updateApp(c.packageName, baseRequest(t).copy(category = c.category))
+            fileRepo.updateApp(c.packageName, baseRequest(t).copy(category = c.category)).getOrThrow()
+            t.copy(category = c.category)
         }
     }
 
@@ -180,7 +233,8 @@ class ContributionDetailViewModel(
         val item = _uiState.value.contribution ?: return
         if (item.categories.isEmpty()) return noValue("categories")
         migrateField("categories") { c, t ->
-            fileRepo.updateApp(c.packageName, baseRequest(t).copy(categories = c.categories))
+            fileRepo.updateApp(c.packageName, baseRequest(t).copy(categories = c.categories)).getOrThrow()
+            t.copy(categories = c.categories)
         }
     }
 
@@ -189,32 +243,29 @@ class ContributionDetailViewModel(
         if (item.iconUrl.isBlank()) return noValue("icon")
         migrateField("icon") { c, t ->
             val bytes = fileRepo.fetchRemoteBytes(resolveBucketUrl(c.iconUrl)).getOrThrow()
-            val uploaded = fileRepo.uploadIcon(platformFileFromBytes("icon.png", bytes), c.packageName)
-            if (uploaded.isFailure) return@migrateField uploaded
+            fileRepo.uploadIcon(platformFileFromBytes("icon.png", bytes), c.packageName).getOrThrow()
             val iconPath = "/neostore/${c.packageName}/icon.jpg"
-            fileRepo.updateApp(c.packageName, baseRequest(t).copy(iconUrl = iconPath))
+            fileRepo.updateApp(c.packageName, baseRequest(t).copy(iconUrl = iconPath)).getOrThrow()
+            t.copy(iconUrl = iconPath)
         }
     }
 
     fun migrateScreenshots() {
         val item = _uiState.value.contribution ?: return
         if (item.screenshots.isEmpty()) return noValue("screenshots")
-        migrateField("screenshots") { c, _ ->
-            fileRepo.uploadScreenshots(c.packageName, buildScreenshotFiles(c))
+        migrateField("screenshots") { c, t ->
+            val updated = fileRepo.uploadScreenshots(c.packageName, buildScreenshotFiles(c)).getOrThrow()
+            t.copy(screenshots = updated)
         }
     }
 
     fun migrateChangelog() {
         val item = _uiState.value.contribution ?: return
         if (item.changelog.isBlank()) return noValue("changelog")
-        val target = _uiState.value.targetApp ?: return noValue("changelog")
-        val version = matchingVersion(item, target)
-        if (version == null) {
-            _uiState.update { it.copy(statusMessage = "No matching version in the target app.") }
-            return
-        }
-        migrateField("changelog") { c, _ ->
-            fileRepo.updateVersionChangelog(c.packageName, version.id, c.changelog)
+        migrateField("changelog") { c, t ->
+            val version = matchingVersion(c, t) ?: throw Exception("No matching version in the target app.")
+            val updated = fileRepo.updateVersionChangelog(c.packageName, version.id, c.changelog).getOrThrow()
+            t.copy(versions = t.versions.map { if (it.id == updated.id) updated else it })
         }
     }
 
@@ -225,83 +276,102 @@ class ContributionDetailViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isMigrating = true, migratingField = "all", statusMessage = "Migrating all fields...") }
-            val result = try {
+            val updated: AppDetailResponse? = try {
                 withContext(Dispatchers.IO) {
                     var iconUrl = target.iconUrl ?: ""
                     if (item.iconUrl.isNotBlank()) {
                         val bytes = fileRepo.fetchRemoteBytes(resolveBucketUrl(item.iconUrl)).getOrThrow()
-                        val uploaded = fileRepo.uploadIcon(platformFileFromBytes("icon.png", bytes), item.packageName)
-                        if (uploaded.isFailure) throw Exception("Icon upload failed: ${uploaded.exceptionOrNull()?.message}")
+                        fileRepo.uploadIcon(platformFileFromBytes("icon.png", bytes), item.packageName).getOrThrow()
                         iconUrl = "/neostore/${item.packageName}/icon.jpg"
                     }
 
+                    val title = item.title.ifBlank { target.title }
+                    val description = item.description.ifBlank { target.description ?: "" }
+                    val category = item.category.ifBlank { target.category }
+                    val categories = item.categories.ifEmpty { target.categories }
+                    val developer = item.developer.ifBlank { target.developer }
+
                     val merged = UpdateAppRequest(
-                        title = item.title.ifBlank { target.title },
-                        description = item.description.ifBlank { target.description ?: "" },
-                        category = item.category.ifBlank { target.category },
-                        categories = item.categories.ifEmpty { target.categories },
+                        title = title,
+                        description = description,
+                        category = category,
+                        categories = categories,
                         iconUrl = iconUrl,
-                        developer = item.developer.ifBlank { target.developer },
+                        developer = developer,
                         githubRepo = target.githubRepo,
                     )
-                    val updateResult = fileRepo.updateApp(item.packageName, merged)
-                    if (updateResult.isFailure) throw Exception("Update failed: ${updateResult.exceptionOrNull()?.message}")
+                    fileRepo.updateApp(item.packageName, merged).getOrThrow()
+
+                    var updatedTarget = target.copy(
+                        title = title,
+                        description = description,
+                        category = category,
+                        categories = categories,
+                        developer = developer,
+                        iconUrl = iconUrl.ifBlank { target.iconUrl },
+                    )
 
                     if (item.screenshots.isNotEmpty()) {
-                        val uploaded = fileRepo.uploadScreenshots(item.packageName, buildScreenshotFiles(item))
-                        if (uploaded.isFailure) throw Exception("Screenshots failed: ${uploaded.exceptionOrNull()?.message}")
+                        val screenshots = fileRepo.uploadScreenshots(item.packageName, buildScreenshotFiles(item)).getOrThrow()
+                        updatedTarget = updatedTarget.copy(screenshots = screenshots)
                     }
 
                     if (item.changelog.isNotBlank()) {
                         val version = matchingVersion(item, target)
                         if (version != null) {
-                            val updated = fileRepo.updateVersionChangelog(item.packageName, version.id, item.changelog)
-                            if (updated.isFailure) throw Exception("Changelog failed: ${updated.exceptionOrNull()?.message}")
+                            val updatedVersion = fileRepo.updateVersionChangelog(item.packageName, version.id, item.changelog).getOrThrow()
+                            updatedTarget = updatedTarget.copy(
+                                versions = updatedTarget.versions.map { if (it.id == updatedVersion.id) updatedVersion else it }
+                            )
                         }
                     }
-
-                    Result.success(Unit)
+                    updatedTarget
                 }
             } catch (e: Exception) {
-                Result.failure(e)
+                _uiState.update {
+                    it.copy(isMigrating = false, migratingField = null, statusMessage = "Failed migrating all: ${e.message}")
+                }
+                null
             }
 
-            result.onSuccess {
+            if (updated != null) {
                 _uiState.update {
-                    it.copy(isMigrating = false, migratingField = null, statusMessage = "Migrated all available fields.")
+                    it.copy(
+                        targetApp = updated,
+                        isMigrating = false,
+                        migratingField = null,
+                        statusMessage = "Migrated all available fields.",
+                    )
                 }
-                loadTargetApp(item.packageName)
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(isMigrating = false, migratingField = null, statusMessage = "Failed migrating all: ${error.message}")
-                }
-                loadTargetApp(item.packageName)
             }
         }
     }
 
     private fun migrateField(
         field: String,
-        action: suspend (PendingContribution, AppDetailResponse) -> Result<*>,
+        action: suspend (PendingContribution, AppDetailResponse) -> AppDetailResponse,
     ) {
         val item = _uiState.value.contribution ?: return
         val target = _uiState.value.targetApp ?: return
         if (_uiState.value.isMigrating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isMigrating = true, migratingField = field, statusMessage = "Migrating $field...") }
-            val result: Result<*> = try {
+            val updated: AppDetailResponse? = try {
                 withContext(Dispatchers.IO) { action(item, target) }
             } catch (e: Exception) {
-                Result.failure<Any?>(e)
-            }
-            result.onSuccess {
                 _uiState.update {
-                    it.copy(isMigrating = false, migratingField = null, statusMessage = "Migrated $field.")
+                    it.copy(isMigrating = false, migratingField = null, statusMessage = "Failed migrating $field: ${e.message}")
                 }
-                loadTargetApp(item.packageName)
-            }.onFailure { error ->
+                null
+            }
+            if (updated != null) {
                 _uiState.update {
-                    it.copy(isMigrating = false, migratingField = null, statusMessage = "Failed migrating $field: ${error.message}")
+                    it.copy(
+                        targetApp = updated,
+                        isMigrating = false,
+                        migratingField = null,
+                        statusMessage = "Migrated $field.",
+                    )
                 }
             }
         }
@@ -324,14 +394,16 @@ class ContributionDetailViewModel(
     private suspend fun buildScreenshotFiles(item: PendingContribution): List<PlatformFile> =
         item.screenshots.mapIndexed { index, url ->
             val bytes = fileRepo.fetchRemoteBytes(resolveBucketUrl(url)).getOrThrow()
-            val ext = url.substringAfterLast('.', "png").substringBefore('?')
-                .takeIf { it.isNotBlank() && it.length <= 4 } ?: "png"
-            platformFileFromBytes("screenshot-$index.$ext", bytes)
+            platformFileFromBytes("screenshot-$index.${extensionOf(url)}", bytes)
         }
 
     private fun matchingVersion(item: PendingContribution, target: AppDetailResponse): AppVersionResponse? =
         target.versions.firstOrNull { it.versionCode == item.versionCode }
             ?: target.versions.firstOrNull { it.versionName == item.versionName }
+
+    private fun extensionOf(url: String): String =
+        url.substringAfterLast('.', "png").substringBefore('?')
+            .takeIf { it.isNotBlank() && it.length <= 4 } ?: "png"
 
     private fun resolveBucketUrl(url: String): String =
         if (url.startsWith("http")) url else BASE_URL_BUCKET_PUBLIC + url

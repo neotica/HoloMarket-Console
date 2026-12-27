@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import id.neotica.neostore.admin.domain.model.contributor.ContributionStatus
 import id.neotica.neostore.admin.domain.model.contributor.ContributorRole
 import id.neotica.neostore.admin.domain.model.contributor.PendingContribution
+import id.neotica.neostore.admin.ui.components.ButtonBasic
 import id.neotica.neostore.admin.ui.components.DarkBackground
 import id.neotica.neostore.admin.ui.components.DarkPrimary
 import id.neotica.neostore.admin.ui.components.DarkPrimaryCard
@@ -50,13 +51,14 @@ fun ContributionsView(
 
     LaunchedEffect(role, myUserId) {
         viewModel.setMyUserId(myUserId, onlyMine = role == ContributorRole.CONTRIBUTOR)
-        viewModel.load()
+        viewModel.loadIfNeeded()
     }
 
     ContributionsViewContent(
         uiState = uiState,
         onFilterChange = viewModel::setFilter,
         onToggleHideApproved = viewModel::toggleHideApproved,
+        onReload = viewModel::load,
         onNavigateToDetail = onNavigateToDetail,
     )
 }
@@ -66,6 +68,7 @@ private fun ContributionsViewContent(
     uiState: ContributionsUiState,
     onFilterChange: (ContributionStatus?) -> Unit,
     onToggleHideApproved: () -> Unit,
+    onReload: () -> Unit,
     onNavigateToDetail: (String) -> Unit,
 ) {
     val base = if (uiState.onlyMine) {
@@ -87,11 +90,18 @@ private fun ContributionsViewContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (uiState.onlyMine) "My Submissions" else "Contribution Queue",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DarkPrimary,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (uiState.onlyMine) "My Submissions" else "Contribution Queue",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DarkPrimary,
+                )
+                ButtonBasic("Reload", onReload)
+            }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip("All", uiState.statusFilter == null) { onFilterChange(null) }

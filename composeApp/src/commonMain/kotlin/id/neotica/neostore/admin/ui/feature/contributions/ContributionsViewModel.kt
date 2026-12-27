@@ -15,6 +15,8 @@ class ContributionsViewModel(
     private val _uiState = MutableStateFlow(ContributionsUiState())
     val uiState = _uiState.asStateFlow()
 
+    private var hasLoaded = false
+
     fun setMyUserId(userId: String, onlyMine: Boolean) {
         _uiState.update { it.copy(myUserId = userId, onlyMine = onlyMine) }
     }
@@ -26,12 +28,17 @@ class ContributionsViewModel(
 
     fun toggleHideApproved() = _uiState.update { it.copy(hideApproved = !it.hideApproved) }
 
+    fun loadIfNeeded() {
+        if (!hasLoaded) load()
+    }
+
     fun load() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, statusMessage = "") }
             val status = _uiState.value.statusFilter
             repo.listContributions(status)
                 .onSuccess { items ->
+                    hasLoaded = true
                     _uiState.update { it.copy(isLoading = false, contributions = items) }
                 }
                 .onFailure { error ->

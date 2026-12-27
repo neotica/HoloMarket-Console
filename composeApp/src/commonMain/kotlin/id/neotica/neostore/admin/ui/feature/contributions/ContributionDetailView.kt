@@ -117,6 +117,13 @@ fun ContributionDetailView(
                     ) {
                         StatusBadge(item.status)
                         ButtonBasic("Download APK", viewModel::download)
+                        ButtonBasic("Reload", viewModel::reload)
+                        if (role == ContributorRole.OWNER && target == null) {
+                            ButtonBasic(
+                                if (uiState.isLoadingTarget) "Loading..." else "Load Target App",
+                                viewModel::loadTargetApp,
+                            )
+                        }
                         if (canMigrate) {
                             ButtonBasic(
                                 if (uiState.migratingField == "all") "Migrating..." else "Migrate All",
@@ -232,6 +239,12 @@ fun ContributionDetailView(
                             ButtonBasic(
                                 if (uiState.migratingField == "screenshots") "Migrating..." else "Migrate Screenshots",
                                 viewModel::migrateScreenshots,
+                            )
+                        }
+                        if (item.screenshots.isNotEmpty()) {
+                            ButtonBasic(
+                                if (uiState.isDownloadingScreenshots) "Downloading..." else "Download All",
+                                viewModel::downloadAllScreenshots,
                             )
                         }
                     }
