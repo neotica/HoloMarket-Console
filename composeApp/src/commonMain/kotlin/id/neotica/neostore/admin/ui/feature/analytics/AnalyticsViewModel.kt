@@ -107,6 +107,7 @@ class AnalyticsViewModel(
                 locationsTotalEvents = 0,
                 locationsUnknownEvents = 0,
                 locationsLocalEvents = 0,
+                locationsUniqueUsers = 0,
                 locationsUniqueIps = 0,
                 countryStats = emptyList(),
                 locationsPreset = LocationsRangePreset.ALL_TIME,
@@ -203,6 +204,7 @@ class AnalyticsViewModel(
                     locationsTotalEvents = 0,
                     locationsUnknownEvents = 0,
                     locationsLocalEvents = 0,
+                    locationsUniqueUsers = 0,
                     locationsUniqueIps = 0,
                     countryStats = emptyList()
                 )
@@ -246,10 +248,15 @@ class AnalyticsViewModel(
                 .mapNotNull { event -> extractPrimaryIp(event.ipAddress) }
                 .distinct()
             val publicIps = targetIps.filter { !isLocalOrPrivateIp(it) }
+            val uniqueUsers = allEvents
+                .mapNotNull { event -> event.userId?.trim()?.takeIf { it.isNotEmpty() } }
+                .distinct()
+                .size
 
             _uiState.update {
                 it.copy(
                     locationsTotalEvents = allEvents.size,
+                    locationsUniqueUsers = uniqueUsers,
                     locationsUniqueIps = targetIps.size,
                     locationsIpsTotal = publicIps.size,
                     locationsIpsResolved = 0
@@ -291,6 +298,7 @@ class AnalyticsViewModel(
                     locationsTotalEvents = allEvents.size,
                     locationsUnknownEvents = unknownEvents,
                     locationsLocalEvents = localEvents,
+                    locationsUniqueUsers = uniqueUsers,
                     locationsUniqueIps = targetIps.size
                 )
             }

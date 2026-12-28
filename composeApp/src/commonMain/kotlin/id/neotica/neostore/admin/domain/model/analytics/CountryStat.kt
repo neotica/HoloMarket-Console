@@ -9,6 +9,7 @@ data class CountryStat(
     val code: String,
     val name: String,
     val eventCount: Int,
+    val uniqueUsers: Int,
     val uniqueIps: Int,
     val share: Float
 )

@@ -30,6 +30,7 @@ data class AnalyticsUiState(
     val locationsTotalEvents: Int = 0,
     val locationsUnknownEvents: Int = 0,
     val locationsLocalEvents: Int = 0,
+    val locationsUniqueUsers: Int = 0,
     val locationsUniqueIps: Int = 0,
     val countryStats: List<CountryStat> = emptyList(),
     val locationsPreset: LocationsRangePreset = LocationsRangePreset.ALL_TIME,

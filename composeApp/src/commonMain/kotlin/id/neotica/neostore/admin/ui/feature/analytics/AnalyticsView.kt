@@ -50,6 +50,7 @@ import id.neotica.neostore.admin.domain.model.analytics.DailyCount
 import id.neotica.neostore.admin.domain.model.analytics.TrendingItem
 import id.neotica.neostore.admin.platform.copyToClipboard
 import id.neotica.neostore.admin.platform.encodeImageBitmapToPng
+import id.neotica.neostore.admin.platform.exportFileToDownloads
 import id.neotica.neostore.admin.platform.exportIconToDownloads
 import id.neotica.neostore.admin.ui.components.DarkBackground
 import id.neotica.neostore.admin.ui.components.DarkPrimary
@@ -61,6 +62,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import neostoreadmin.composeapp.generated.resources.Res
+import neostoreadmin.composeapp.generated.resources.holomarket_logo
+import neostoreadmin.composeapp.generated.resources.neotica_logo
+import org.jetbrains.compose.resources.imageResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -574,27 +579,42 @@ private fun LocationsContent(
             cacheSize = 8
         )
     }
+    val holoMarketLogo = imageResource(Res.drawable.holomarket_logo)
+    val neoticaLogo = imageResource(Res.drawable.neotica_logo)
     val scope = rememberCoroutineScope()
-    var isExporting by remember { mutableStateOf(false) }
+    var isExportingChart by remember { mutableStateOf(false) }
+    var isExportingCsv by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var exportFailed by remember { mutableStateOf(false) }
 
+    val isExporting = isExportingChart || isExportingCsv
     val canExport = !state.isLoadingLocations && state.locationsError == null && state.countryStats.isNotEmpty()
 
-    fun startExport() {
+    fun buildExportData(): LocationsChartData = LocationsChartData(
+        stats = state.countryStats,
+        totalEvents = state.locationsTotalEvents,
+        uniqueUsers = state.locationsUniqueUsers,
+        uniqueIps = state.locationsUniqueIps,
+        countryCount = state.countryStats.count {
+            it.code != CountryStatsAggregator.UNKNOWN_CODE && it.code != CountryStatsAggregator.LOCAL_CODE
+        },
+        rangeLabel = locationsRangeLabel(state),
+        unknownEvents = state.locationsUnknownEvents,
+        localEvents = state.locationsLocalEvents
+    )
+
+    fun startChartExport() {
         if (!canExport || isExporting) return
-        val stats = state.countryStats
-        val totalEvents = state.locationsTotalEvents
-        val rangeLabel = locationsRangeLabel(state)
-        val fileName = locationsExportFileName(state)
-        isExporting = true
+        val chartData = buildExportData()
+        val fileName = "${locationsExportBaseName(state)}.png"
+        isExportingChart = true
         exportMessage = null
         scope.launch {
             val bitmap = renderLocationsChart(
-                stats = stats,
-                totalEvents = totalEvents,
-                rangeLabel = rangeLabel,
-                textMeasurer = chartTextMeasurer
+                data = chartData,
+                textMeasurer = chartTextMeasurer,
+                holoMarketLogo = holoMarketLogo,
+                neoticaLogo = neoticaLogo
             )
             val bytes = if (bitmap != null) {
                 withContext(Dispatchers.Default) { encodeImageBitmapToPng(bitmap) }
@@ -602,20 +622,42 @@ private fun LocationsContent(
                 null
             }
             if (bytes == null) {
-                isExporting = false
+                isExportingChart = false
                 exportFailed = true
                 exportMessage = "Export failed: could not render chart."
             } else {
                 try {
                     withContext(Dispatchers.IO) { exportIconToDownloads(bytes, fileName) }
-                    isExporting = false
+                    isExportingChart = false
                     exportFailed = false
                     exportMessage = "Saved $fileName to Downloads."
                 } catch (e: Exception) {
-                    isExporting = false
+                    isExportingChart = false
                     exportFailed = true
                     exportMessage = "Export failed: ${e.message ?: "unknown error"}"
                 }
+            }
+        }
+    }
+
+    fun startCsvExport() {
+        if (!canExport || isExporting) return
+        val data = buildExportData()
+        val fileName = "${locationsExportBaseName(state)}.csv"
+        isExportingCsv = true
+        exportMessage = null
+        scope.launch {
+            try {
+                val csv = withContext(Dispatchers.Default) { buildLocationsCsv(data) }
+                val bytes = "\uFEFF$csv".encodeToByteArray()
+                withContext(Dispatchers.IO) { exportFileToDownloads(bytes, fileName, "text/csv") }
+                isExportingCsv = false
+                exportFailed = false
+                exportMessage = "Saved $fileName to Downloads."
+            } catch (e: Exception) {
+                isExportingCsv = false
+                exportFailed = true
+                exportMessage = "Export failed: ${e.message ?: "unknown error"}"
             }
         }
     }
@@ -639,23 +681,38 @@ private fun LocationsContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "User Locations",
-                color = DarkPrimary,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-            LocationsActionButton(
-                text = if (isExporting) "Exporting\u2026" else "Export Chart",
-                enabled = canExport && !isExporting,
-                onClick = { startExport() }
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompact = maxWidth < 600.dp
+            if (isCompact) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LocationsTitle()
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LocationsExportButtons(
+                        canExport = canExport,
+                        isExporting = isExporting,
+                        isExportingChart = isExportingChart,
+                        isExportingCsv = isExportingCsv,
+                        onExportCsv = { startCsvExport() },
+                        onExportChart = { startChartExport() }
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    LocationsTitle()
+                    LocationsExportButtons(
+                        canExport = canExport,
+                        isExporting = isExporting,
+                        isExportingChart = isExportingChart,
+                        isExportingCsv = isExportingCsv,
+                        onExportCsv = { startCsvExport() },
+                        onExportChart = { startChartExport() }
+                    )
+                }
+            }
         }
 
         Text(
@@ -850,6 +907,43 @@ private fun LocationsDateField(
 }
 
 @Composable
+private fun LocationsTitle() {
+    Text(
+        text = "User Locations",
+        color = DarkPrimary,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(vertical = 8.dp)
+    )
+}
+
+@Composable
+private fun LocationsExportButtons(
+    canExport: Boolean,
+    isExporting: Boolean,
+    isExportingChart: Boolean,
+    isExportingCsv: Boolean,
+    onExportCsv: () -> Unit,
+    onExportChart: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LocationsActionButton(
+            text = if (isExportingCsv) "Exporting\u2026" else "Export CSV",
+            enabled = canExport && !isExporting,
+            onClick = onExportCsv
+        )
+        LocationsActionButton(
+            text = if (isExportingChart) "Exporting\u2026" else "Export Chart",
+            enabled = canExport && !isExporting,
+            onClick = onExportChart
+        )
+    }
+}
+
+@Composable
 private fun LocationsActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     Text(
         text = text,
@@ -886,7 +980,7 @@ private fun locationsRangeSubtitle(state: AnalyticsUiState): String {
     }
 }
 
-private fun locationsExportFileName(state: AnalyticsUiState): String {
+private fun locationsExportBaseName(state: AnalyticsUiState): String {
     val from = state.locationsFrom
     val to = state.locationsTo
     val range = when {
@@ -895,7 +989,7 @@ private fun locationsExportFileName(state: AnalyticsUiState): String {
         to != null -> "until-$to"
         else -> "all-time"
     }
-    return "user-locations-$range.png"
+    return "user-locations-$range"
 }
 
 @Composable
@@ -1334,15 +1428,16 @@ private fun AnalyticsViewLocationsPreview() {
                 accessGranted = true,
                 isShowingLocations = true,
                 locationsTotalEvents = 142,
+                locationsUniqueUsers = 64,
                 locationsUniqueIps = 87,
                 locationsUnknownEvents = 5,
                 locationsLocalEvents = 3,
                 countryStats = listOf(
-                    CountryStat("US", "United States", 70, 32, 0.493f),
-                    CountryStat("ID", "Indonesia", 48, 27, 0.338f),
-                    CountryStat("SG", "Singapore", 16, 8, 0.113f),
-                    CountryStat("UNKNOWN", "Unknown", 5, 4, 0.035f),
-                    CountryStat("LOCAL", "Local / Private", 3, 2, 0.021f)
+                    CountryStat("US", "United States", 70, 41, 32, 0.493f),
+                    CountryStat("ID", "Indonesia", 48, 30, 27, 0.338f),
+                    CountryStat("SG", "Singapore", 16, 11, 8, 0.113f),
+                    CountryStat("UNKNOWN", "Unknown", 5, 3, 4, 0.035f),
+                    CountryStat("LOCAL", "Local / Private", 3, 2, 2, 0.021f)
                 )
             ),
             onRefresh = {},

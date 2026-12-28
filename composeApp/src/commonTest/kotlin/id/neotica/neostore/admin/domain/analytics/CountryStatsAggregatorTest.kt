@@ -8,8 +8,9 @@ import kotlin.test.assertTrue
 
 class CountryStatsAggregatorTest {
 
-    private fun event(id: String, ip: String? = null) = AnalyticsEvent(
+    private fun event(id: String, ip: String? = null, userId: String? = null) = AnalyticsEvent(
         id = id,
+        userId = userId,
         eventType = "click",
         eventName = "download_apk",
         sourceService = "neostore",
@@ -88,6 +89,35 @@ class CountryStatsAggregatorTest {
     @Test
     fun returnsEmptyListForNoEvents() {
         assertTrue(CountryStatsAggregator.build(emptyList(), emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun countsUniqueUsersPerBucket() {
+        val stats = CountryStatsAggregator.build(
+            events = listOf(
+                event("1", "1.1.1.1", "u1"),
+                event("2", "1.1.1.1", "u1"),
+                event("3", "8.8.8.8", " u2 "),
+                event("4", "8.8.8.8", null),
+                event("5", "8.8.8.8", "   "),
+                event("6", "192.168.1.1", "u3"),
+                event("7", "192.168.1.1", "u3"),
+                event("8", null, "u4")
+            ),
+            resolvedIps = mapOf(
+                "1.1.1.1" to IpCountry("US", "United States"),
+                "8.8.8.8" to IpCountry("US", "United States")
+            )
+        )
+
+        val us = stats.first { it.code == "US" }
+        assertEquals(5, us.eventCount)
+        assertEquals(2, us.uniqueUsers)
+        assertEquals(2, us.uniqueIps)
+        val local = stats.first { it.code == CountryStatsAggregator.LOCAL_CODE }
+        assertEquals(1, local.uniqueUsers)
+        val unknown = stats.first { it.code == CountryStatsAggregator.UNKNOWN_CODE }
+        assertEquals(1, unknown.uniqueUsers)
     }
 
     @Test

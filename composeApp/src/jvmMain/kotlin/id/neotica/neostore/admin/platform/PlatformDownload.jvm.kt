@@ -2,9 +2,9 @@ package id.neotica.neostore.admin.platform
 
 import java.io.File
 
-actual fun exportIconToDownloads(iconBytes: ByteArray, fileName: String) {
+actual fun exportFileToDownloads(bytes: ByteArray, fileName: String, mimeType: String) {
     val downloadsDir = File(System.getProperty("user.home"), "Downloads")
     downloadsDir.mkdirs()
-    val iconFile = File(downloadsDir, fileName)
-    iconFile.writeBytes(iconBytes)
+    val file = File(downloadsDir, fileName)
+    file.writeBytes(bytes)
 }

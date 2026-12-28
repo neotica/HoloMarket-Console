@@ -18,6 +18,7 @@ object CountryStatsAggregator {
         if (events.isEmpty()) return emptyList()
 
         val eventCounts = mutableMapOf<String, Int>()
+        val uniqueUsers = mutableMapOf<String, MutableSet<String>>()
         val uniqueIps = mutableMapOf<String, MutableSet<String>>()
         val names = mutableMapOf<String, String>()
 
@@ -41,6 +42,10 @@ object CountryStatsAggregator {
             if (ip != null) {
                 uniqueIps.getOrPut(bucket) { mutableSetOf() }.add(ip)
             }
+            val userId = event.userId?.trim()?.takeIf { it.isNotEmpty() }
+            if (userId != null) {
+                uniqueUsers.getOrPut(bucket) { mutableSetOf() }.add(userId)
+            }
         }
 
         val total = events.size.toFloat()
@@ -54,6 +59,7 @@ object CountryStatsAggregator {
                 code = code,
                 name = name,
                 eventCount = count,
+                uniqueUsers = uniqueUsers[code]?.size ?: 0,
                 uniqueIps = uniqueIps[code]?.size ?: 0,
                 share = count / total
             )
