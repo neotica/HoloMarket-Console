@@ -19,8 +19,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 class AnalyticsViewModel(
     private val analyticsRepository: AnalyticsRepository,
@@ -78,10 +80,16 @@ class AnalyticsViewModel(
                 errorEvents = null,
                 selectedEvent = null,
                 isLoadingEventDetail = false,
-                eventDetailError = null
+                eventDetailError = null,
+                locationsPreset = LocationsRangePreset.ALL_TIME,
+                locationsFrom = null,
+                locationsTo = null,
+                locationsCustomFrom = "",
+                locationsCustomTo = "",
+                locationsCustomError = null
             )
         }
-        loadLocations()
+        loadLocations(from = null, to = null)
     }
 
     fun closeLocations() {
@@ -100,16 +108,88 @@ class AnalyticsViewModel(
                 locationsUnknownEvents = 0,
                 locationsLocalEvents = 0,
                 locationsUniqueIps = 0,
-                countryStats = emptyList()
+                countryStats = emptyList(),
+                locationsPreset = LocationsRangePreset.ALL_TIME,
+                locationsFrom = null,
+                locationsTo = null,
+                locationsCustomFrom = "",
+                locationsCustomTo = "",
+                locationsCustomError = null
             )
         }
     }
 
     fun retryLocations() {
-        if (_uiState.value.isShowingLocations) loadLocations()
+        if (_uiState.value.isShowingLocations) {
+            loadLocations(from = _uiState.value.locationsFrom, to = _uiState.value.locationsTo)
+        }
     }
 
-    private fun loadLocations() {
+    fun setLocationsPreset(preset: LocationsRangePreset) {
+        if (preset == LocationsRangePreset.CUSTOM) {
+            _uiState.update { it.copy(locationsPreset = preset, locationsCustomError = null) }
+            return
+        }
+        val (from, to) = preset.resolve(LocalDate.now())
+        _uiState.update {
+            it.copy(
+                locationsPreset = preset,
+                locationsFrom = from,
+                locationsTo = to,
+                locationsCustomFrom = from.orEmpty(),
+                locationsCustomTo = to.orEmpty(),
+                locationsCustomError = null
+            )
+        }
+        loadLocations(from = from, to = to)
+    }
+
+    fun setLocationsCustomFrom(value: String) {
+        _uiState.update {
+            it.copy(
+                locationsPreset = LocationsRangePreset.CUSTOM,
+                locationsCustomFrom = value,
+                locationsCustomError = null
+            )
+        }
+    }
+
+    fun setLocationsCustomTo(value: String) {
+        _uiState.update {
+            it.copy(
+                locationsPreset = LocationsRangePreset.CUSTOM,
+                locationsCustomTo = value,
+                locationsCustomError = null
+            )
+        }
+    }
+
+    fun applyLocationsCustomRange() {
+        val state = _uiState.value
+        val parsed = parseCustomLocationsRange(state.locationsCustomFrom, state.locationsCustomTo)
+        if (parsed.isFailure) {
+            _uiState.update {
+                it.copy(
+                    locationsCustomError = parsed.exceptionOrNull()?.message ?: "Invalid date range."
+                )
+            }
+            return
+        }
+        val (from, to) = parsed.getOrThrow()
+        _uiState.update {
+            it.copy(
+                locationsPreset = LocationsRangePreset.CUSTOM,
+                locationsFrom = from,
+                locationsTo = to,
+                locationsCustomFrom = from.orEmpty(),
+                locationsCustomTo = to.orEmpty(),
+                locationsCustomError = null
+            )
+        }
+        loadLocations(from = from, to = to)
+    }
+
+    private fun loadLocations(from: String?, to: String?) {
         locationsJob?.cancel()
         locationsJob = viewModelScope.launch {
             _uiState.update {
@@ -132,8 +212,14 @@ class AnalyticsViewModel(
             var page = 1
             var totalPages = 1
             while (page <= totalPages) {
-                val result = analyticsRepository.getEvents(page = page, limit = EVENTS_PAGE_LIMIT)
+                val result = analyticsRepository.getEvents(
+                    from = from,
+                    to = to,
+                    page = page,
+                    limit = EVENTS_PAGE_LIMIT
+                )
                 if (result.isFailure) {
+                    if (!isActive) return@launch
                     val error = result.exceptionOrNull()
                     _uiState.update {
                         it.copy(

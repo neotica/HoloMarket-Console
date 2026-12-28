@@ -31,7 +31,13 @@ data class AnalyticsUiState(
     val locationsUnknownEvents: Int = 0,
     val locationsLocalEvents: Int = 0,
     val locationsUniqueIps: Int = 0,
-    val countryStats: List<CountryStat> = emptyList()
+    val countryStats: List<CountryStat> = emptyList(),
+    val locationsPreset: LocationsRangePreset = LocationsRangePreset.ALL_TIME,
+    val locationsFrom: String? = null,
+    val locationsTo: String? = null,
+    val locationsCustomFrom: String = "",
+    val locationsCustomTo: String = "",
+    val locationsCustomError: String? = null
 ) {
     val isShowingDetail: Boolean get() = selectedDate != null
     val isShowingEventDetail: Boolean get() = selectedEvent != null
