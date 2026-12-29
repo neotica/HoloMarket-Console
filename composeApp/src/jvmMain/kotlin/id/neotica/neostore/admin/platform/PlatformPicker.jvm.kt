@@ -8,9 +8,10 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.awtTransferable
+import java.awt.FileDialog
+import java.awt.Frame
 import java.awt.datatransfer.DataFlavor
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
+import java.io.File
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -29,16 +30,18 @@ actual fun rememberPlatformFileDropTarget(
                 super.onStarted(event)
                 start()
             }
+
             override fun onEnded(event: DragAndDropEvent) {
                 super.onEnded(event)
                 end()
             }
+
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 end()
                 val transferable = event.awtTransferable
                 if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                     val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>
-                    val validFiles = files.filterIsInstance<java.io.File>().map { platformFileFromJavaFile(it) }
+                    val validFiles = files.filterIsInstance<File>().map { platformFileFromJavaFile(it) }
                     if (validFiles.isNotEmpty()) {
                         dropped(validFiles)
                         return true
@@ -55,12 +58,11 @@ actual fun rememberPlatformImagePicker(onImagePicked: (PlatformFile) -> Unit): (
     val picked by rememberUpdatedState(onImagePicked)
     return remember(picked) {
         {
-            val chooser = JFileChooser()
-            chooser.dialogTitle = "Select App Icon"
-            chooser.fileFilter = FileNameExtensionFilter("Image files", "png", "jpg", "jpeg")
-            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                chooser.selectedFile?.let { picked(platformFileFromJavaFile(it)) }
-            }
+            pickNativeFiles(
+                title = "Select App Icon",
+                multiple = false,
+                extensions = IMAGE_EXTENSIONS
+            ).firstOrNull()?.let { picked(platformFileFromJavaFile(it)) }
         }
     }
 }
@@ -70,12 +72,12 @@ actual fun rememberPlatformImagesPicker(onImagesPicked: (List<PlatformFile>) -> 
     val picked by rememberUpdatedState(onImagesPicked)
     return remember(picked) {
         {
-            val chooser = JFileChooser()
-            chooser.dialogTitle = "Select Screenshots"
-            chooser.isMultiSelectionEnabled = true
-            chooser.fileFilter = FileNameExtensionFilter("Image files", "png", "jpg", "jpeg")
-            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                val files = chooser.selectedFiles.toList().ifEmpty { listOfNotNull(chooser.selectedFile) }
+            val files = pickNativeFiles(
+                title = "Select Screenshots",
+                multiple = true,
+                extensions = IMAGE_EXTENSIONS
+            )
+            if (files.isNotEmpty()) {
                 picked(files.map { platformFileFromJavaFile(it) })
             }
         }
@@ -87,14 +89,26 @@ actual fun rememberPlatformFilePicker(onFilesPicked: (List<PlatformFile>) -> Uni
     val picked by rememberUpdatedState(onFilesPicked)
     return remember(picked) {
         {
-            val chooser = JFileChooser()
-            chooser.dialogTitle = "Select APK(s)"
-            chooser.isMultiSelectionEnabled = true
-            chooser.fileFilter = FileNameExtensionFilter("Android Package (.apk)", "apk")
-            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                val files = chooser.selectedFiles.toList().ifEmpty { listOfNotNull(chooser.selectedFile) }
+            val files = pickNativeFiles(
+                title = "Select APK(s)",
+                multiple = true,
+                extensions = listOf("apk")
+            )
+            if (files.isNotEmpty()) {
                 picked(files.map { platformFileFromJavaFile(it) })
             }
         }
     }
+}
+
+private val IMAGE_EXTENSIONS = listOf("png", "jpg", "jpeg")
+
+private fun pickNativeFiles(title: String, multiple: Boolean, extensions: List<String>): List<File> {
+    val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
+    dialog.isMultipleMode = multiple
+    dialog.setFilenameFilter { _, name ->
+        extensions.any { name.endsWith(".$it", ignoreCase = true) }
+    }
+    dialog.isVisible = true
+    return dialog.files?.toList().orEmpty()
 }

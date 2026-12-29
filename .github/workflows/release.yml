@@ -29,13 +29,17 @@ jobs:
             artifact_path: composeApp/build/compose/binaries/**/*.deb
           - os: ubuntu-latest
             format: apk
-            task: :composeApp:assembleDebug
-            artifact_path: composeApp/build/outputs/apk/debug/composeApp-debug.apk
+            task: :composeApp:assembleRelease
+            artifact_path: composeApp/build/outputs/apk/release/*.apk
 
     env:
       BASE_URL: ${{ secrets.BASE_URL }}
       BASE_URL_BUCKET: ${{ secrets.BASE_URL_BUCKET }}
       BASE_URL_BUCKET_PUBLIC: ${{ secrets.BASE_URL_BUCKET_PUBLIC }}
+      KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     steps:
       - name: Checkout

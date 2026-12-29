@@ -19,6 +19,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import id.neotica.neostore.admin.ui.components.DarkPrimary
 import id.neotica.neostore.admin.ui.components.DarkPrimaryCard
@@ -58,6 +60,7 @@ private fun ColumnScope.RailLeafItem(
         selected = currentScreen == type ||
             (currentScreen == MainScreenType.DETAIL && type == MainScreenType.FEEDS),
         onClick = { onNavigate(type) },
+        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
         icon = {
             Text(text = item.indicator, style = MaterialTheme.typography.titleLarge)
         },
@@ -87,6 +90,7 @@ private fun ColumnScope.RailGroupItem(
         NavigationRailItem(
             selected = selected,
             onClick = { expanded = true },
+            modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
             icon = {
                 Text(text = item.indicator, style = MaterialTheme.typography.titleLarge)
             },

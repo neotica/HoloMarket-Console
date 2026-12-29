@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import id.neotica.neostore.admin.ui.components.DarkPrimary
 import id.neotica.neostore.admin.ui.components.DarkPrimaryCard
@@ -53,6 +55,7 @@ private fun RowScope.BarLeafItem(
         selected = currentScreen == type ||
             (currentScreen == MainScreenType.DETAIL && type == MainScreenType.FEEDS),
         onClick = { onNavigate(type) },
+        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
         icon = {
             Text(text = item.indicator, style = MaterialTheme.typography.titleLarge)
         },
@@ -80,7 +83,9 @@ private fun RowScope.BarGroupItem(
 
     Box(modifier = Modifier.weight(1f)) {
         this@BarGroupItem.NavigationBarItem(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerHoverIcon(PointerIcon.Hand),
             selected = selected,
             onClick = { expanded = true },
             icon = {

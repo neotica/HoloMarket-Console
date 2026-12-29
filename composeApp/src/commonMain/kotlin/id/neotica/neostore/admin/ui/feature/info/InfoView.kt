@@ -1,6 +1,7 @@
 package id.neotica.neostore.admin.ui.feature.info
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.neotica.neostore.admin.domain.CacheManager
@@ -158,7 +160,9 @@ private fun AboutCard() {
             )
             Spacer(modifier = Modifier.height(4.dp))
             InfoRow("Developer", "Neotica")
-            InfoRow("Repository", "github.com/laetuz/NeostoreAdmin")
+            LinkRow("Website", "neotica.id/holomarket", "https://neotica.id/holomarket")
+            LinkRow("Discord", "discord.gg/42k7e4HPj", "https://discord.gg/42k7e4HPj")
+            LinkRow("Repository", "github.com/neotica/HoloMarket-Console", "https://github.com/neotica/HoloMarket-Console")
         }
     }
 }
@@ -240,6 +244,29 @@ private fun FeatureItem(text: String) {
     ) {
         Text("•", color = DarkPrimary, style = MaterialTheme.typography.bodySmall)
         Text(text, color = TransparentText40, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun LinkRow(label: String, value: String, url: String) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { uriHandler.openUri(url) },
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = TransparentText40,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text = value,
+            color = DarkPrimary,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

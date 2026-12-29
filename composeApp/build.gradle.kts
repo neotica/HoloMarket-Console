@@ -1,7 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.util.Properties
 
-val appVersion = (System.getenv("GITHUB_REF_NAME") ?: "2.5.5").removePrefix("v")
+val appVersion = (System.getenv("GITHUB_REF_NAME") ?: "2.5.6").removePrefix("v")
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -80,6 +80,31 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        val keystoreFile = System.getenv("KEYSTORE_FILE")
+        if (!keystoreFile.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1,INDEX.LIST,DEPENDENCIES}"
@@ -99,6 +124,10 @@ compose.desktop {
 
             macOS {
                 iconFile.set { rootProject.file("media/neostore-admin.icns") }
+                bundleID = "id.neotica.holomarket.console"
+                dockName = "HoloMarket Console"
+                appCategory = "public.app-category.developer-tools"
+                minimumSystemVersion = "12.0"
             }
             windows {
                 iconFile.set { rootProject.file("media/neostore-admin.ico") }

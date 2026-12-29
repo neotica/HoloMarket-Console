@@ -1,6 +1,12 @@
-# Neomart Admin Dashboard
+# HoloMarket Console
 
-Desktop GUI for uploading and managing APKs in the Neostore ecosystem. Built with Compose Multiplatform (JVM).
+Admin dashboard for uploading and managing APKs in the HoloMarket / Neotica ecosystem. Built with Compose Multiplatform (Desktop JVM + Android).
+
+## Links
+
+- **Website** — [neotica.id/holomarket](https://neotica.id/holomarket)
+- **Discord** — [discord.gg/42k7e4HPj](https://discord.gg/42k7e4HPj)
+- **Repository** — [github.com/neotica/HoloMarket-Console](https://github.com/neotica/HoloMarket-Console)
 
 ## Screenshots
 

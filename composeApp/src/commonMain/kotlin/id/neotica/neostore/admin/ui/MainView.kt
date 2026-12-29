@@ -3,17 +3,19 @@ package id.neotica.neostore.admin.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -24,6 +26,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import id.neotica.neostore.admin.domain.model.contributor.ContributorRole
 import id.neotica.neostore.admin.domain.model.response.AppFeedItemResponse
@@ -43,6 +49,7 @@ import id.neotica.neostore.admin.ui.navigation.MainScreenType
 import id.neotica.neostore.admin.ui.navigation.Screen
 import id.neotica.neostore.admin.ui.navigation.navItemsFor
 import id.neotica.neostore.admin.ui.navigation.toMainScreenType
+import id.neotica.neostore.admin.ui.theme.HoloMarketTheme
 
 @Composable
 fun MainView(
@@ -58,7 +65,7 @@ fun MainView(
     val screenType = screen.toMainScreenType() ?: MainScreenType.FEEDS
     val items = navItemsFor(role)
 
-    MaterialTheme {
+    HoloMarketTheme {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isCompact = maxWidth < 600.dp
 
@@ -136,6 +143,8 @@ fun MainView(
 @Composable
 private fun MainTopBar(onLogout: () -> Unit) {
     var moreDropdownExpanded by remember { mutableStateOf(false) }
+    val moreInteraction = remember { MutableInteractionSource() }
+    val moreHovered by moreInteraction.collectIsHoveredAsState()
 
     Column {
         TopAppBar(
@@ -149,8 +158,15 @@ private fun MainTopBar(onLogout: () -> Unit) {
             actions = {
                 Box(
                     Modifier
-                        .border(1.dp, DarkPrimary)
-                        .clickable { moreDropdownExpanded = !moreDropdownExpanded }
+                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, DarkPrimary, RoundedCornerShape(8.dp))
+                        .background(if (moreHovered) DarkPrimary.copy(alpha = 0.15f) else Color.Transparent)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable(
+                            interactionSource = moreInteraction,
+                            indication = null
+                        ) { moreDropdownExpanded = !moreDropdownExpanded }
                 ) {
                     Text(
                         text = "More \u25BE",

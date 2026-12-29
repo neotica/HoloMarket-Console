@@ -1,5 +1,7 @@
 package id.neotica.neostore.admin.ui.feature.auth
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,8 +28,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import id.neotica.neostore.admin.ui.components.DarkBackground
+import id.neotica.neostore.admin.ui.components.DarkPrimary
+import id.neotica.neostore.admin.ui.components.DarkPrimaryCard
+import id.neotica.neostore.admin.ui.components.TransparentText40
+import neostoreadmin.composeapp.generated.resources.Res
+import neostoreadmin.composeapp.generated.resources.app_icon
+import org.jetbrains.compose.resources.imageResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -43,12 +57,16 @@ fun AuthView(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground),
         contentAlignment = Alignment.Center
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp).padding(16.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(16.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = DarkPrimaryCard),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -57,9 +75,21 @@ fun AuthView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Image(
+                    bitmap = imageResource(Res.drawable.app_icon),
+                    contentDescription = "HoloMarket Console",
+                    modifier = Modifier.size(84.dp)
+                )
                 Text(
-                    text = "Welcome to Neostore",
-                    style = MaterialTheme.typography.headlineSmall
+                    text = "HoloMarket Console",
+                    color = DarkPrimary,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Sign in to your Neotica account",
+                    color = TransparentText40,
+                    style = MaterialTheme.typography.bodyMedium
                 )
 
                 // Username Field
@@ -98,7 +128,15 @@ fun AuthView(
                 // Login Button
                 Button(
                     onClick = { viewModel.login() },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .pointerHoverIcon(PointerIcon.Hand),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DarkPrimary,
+                        contentColor = Color.White
+                    ),
                     enabled = !uiState.isLoading // Prevent double-clicks
                 ) {
                     if (uiState.isLoading) {

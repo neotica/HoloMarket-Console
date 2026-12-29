@@ -32,6 +32,7 @@ import id.neotica.neostore.admin.ui.navigation.Screen
 import id.neotica.neostore.admin.ui.navigation.flattenScreens
 import id.neotica.neostore.admin.ui.navigation.navItemsFor
 import id.neotica.neostore.admin.ui.navigation.toScreen
+import id.neotica.neostore.admin.ui.theme.HoloMarketTheme
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.auth.authProvider
 import io.ktor.client.plugins.auth.providers.BearerAuthProvider
@@ -42,6 +43,17 @@ fun App(
     tokenStorage: TokenStorage = koinInject(),
     session: SessionStore = koinInject(),
     httpClient: HttpClient = koinInject(),
+) {
+    HoloMarketTheme {
+        AppContent(tokenStorage, session, httpClient)
+    }
+}
+
+@Composable
+private fun AppContent(
+    tokenStorage: TokenStorage,
+    session: SessionStore,
+    httpClient: HttpClient,
 ) {
     var hasToken by remember { mutableStateOf(tokenStorage.getToken() != null) }
     val me by session.me.collectAsState()
