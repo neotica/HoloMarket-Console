@@ -1,7 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.util.Properties
 
-val appVersion = (System.getenv("GITHUB_REF_NAME") ?: "2.5.6").removePrefix("v")
+val appVersion = (System.getenv("GITHUB_REF_NAME") ?: "2.5.7").removePrefix("v")
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)

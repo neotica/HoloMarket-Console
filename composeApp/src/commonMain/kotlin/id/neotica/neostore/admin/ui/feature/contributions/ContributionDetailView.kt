@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +42,7 @@ import id.neotica.neostore.admin.domain.model.contributor.ContributionStatus
 import id.neotica.neostore.admin.domain.model.contributor.ContributorRole
 import id.neotica.neostore.admin.domain.model.contributor.PendingContribution
 import id.neotica.neostore.admin.domain.model.response.AppDetailResponse
+import id.neotica.neostore.admin.platform.openHoloMarketApp
 import id.neotica.neostore.admin.platform.rememberPlatformImagesPicker
 import id.neotica.neostore.admin.ui.components.ButtonBasic
 import id.neotica.neostore.admin.ui.components.DarkBackground
@@ -60,6 +64,7 @@ fun ContributionDetailView(
     viewModel: ContributionDetailViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var holoMarketNotInstalled by remember(id) { mutableStateOf(false) }
 
     LaunchedEffect(id) { viewModel.load(id) }
 
@@ -118,6 +123,9 @@ fun ContributionDetailView(
                         StatusBadge(item.status)
                         ButtonBasic("Download APK", viewModel::download)
                         ButtonBasic("Reload", viewModel::reload)
+                        ButtonBasic("Open App") {
+                            holoMarketNotInstalled = !openHoloMarketApp(item.packageName)
+                        }
                         if (role == ContributorRole.OWNER && target == null) {
                             ButtonBasic(
                                 if (uiState.isLoadingTarget) "Loading..." else "Load Target App",
@@ -130,6 +138,14 @@ fun ContributionDetailView(
                                 viewModel::migrateAll,
                             )
                         }
+                    }
+
+                    if (holoMarketNotInstalled) {
+                        Text(
+                            text = "HoloMarket not installed",
+                            color = NegativePrimary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
 
                     if (role == ContributorRole.OWNER && uiState.targetAppMissing) {
